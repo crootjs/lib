@@ -528,7 +528,8 @@ function svgImage(svg, width, height, color) {
     const originals = [svg, ...svg.querySelectorAll("*")];
     [clone, ...clone.querySelectorAll("*")].forEach((element, index) => {
         const computed = getComputedStyle(originals[index]);
-        element.setAttribute("style", properties.map(name => `${name}:${computed.getPropertyValue(name)}`).join(";"));
+        // Lewat CSSOM, bukan atribut style: atribut diblokir Content-Security-Policy yang ketat.
+        properties.forEach(name => element.style.setProperty(name, computed.getPropertyValue(name)));
     });
     clone.setAttribute("xmlns", SVG_NS);
     clone.setAttribute("width", width);

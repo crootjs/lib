@@ -58,6 +58,71 @@ describe("chart.js", () => {
         assert.ok(!root.classList.contains("crootjs-chart"));
     });
 
+    test("batang horizontal: label panjang tampil utuh, tinggi mengikuti isi, tooltip per baris", () => {
+        const id = fixture(320, 320);
+        const labels = ["Kemampuan memecahkan masalah secara mandiri", "Komunikasi", "Pneumonoultramicroscopicsilicovolcanoconiosis-tanpa-spasi", "Etika"];
+        const chart = createChart(id, { horizontal: true, labels, series: [{ name: "Skor", values: [80, 40, 100, null] }] });
+        const root = document.getElementById(id);
+        const svg = root.querySelector("svg");
+        const texts = [...svg.querySelectorAll("text")].filter(text => text.querySelector("tspan"));
+        const words = text => text.replace(/\s/g, "");
+        assert.deepEqual(texts.map(text => words(text.textContent)), labels.map(words), "tidak ada label yang dilewati atau dipotong");
+        assert.ok(texts[0].querySelectorAll("tspan").length > 1, "label panjang dipecah");
+        const frame = svg.getBoundingClientRect();
+        for (const text of texts) {
+            const box = text.getBoundingClientRect();
+            assert.ok(box.left >= frame.left - 1, `label keluar ke kiri: ${box.left} < ${frame.left}`);
+        }
+        for (let i = 1; i < texts.length; i++) {
+            assert.ok(texts[i].getBoundingClientRect().top >= texts[i - 1].getBoundingClientRect().bottom - 1, "label tidak bertumpuk");
+        }
+        const bars = [...svg.querySelectorAll(".crootjs-chart-bar")].map(bar => bar.getBoundingClientRect());
+        assert.equal(bars.length, 3);
+        assert.ok(Math.abs(bars[0].width / bars[1].width - 2) < 0.05, "panjang sebanding nilainya");
+        assert.ok(Math.abs(bars[0].left - bars[2].left) < 1, "pangkal sama di nol");
+        assert.ok(bars[1].top > bars[0].bottom, "baris ke bawah");
+        assert.ok(svg.querySelector("desc").textContent.startsWith("Grafik batang horizontal, 4 label"));
+
+        const tooltip = root.querySelector(".crootjs-chart-tooltip");
+        svg.dispatchEvent(new PointerEvent("pointermove", { clientX: frame.left + 5, clientY: bars[1].top + 2 }));
+        assert.equal(tooltip.textContent, "KomunikasiSkor40", "penunjuk di atas label pun mengenai barisnya");
+        svg.dispatchEvent(new PointerEvent("pointerleave"));
+
+        chart.update({ height: 700 });
+        assert.equal(svg.getAttribute("height"), "700", "height = tinggi minimum");
+        chart.update({ horizontal: false, height: undefined });
+        assert.equal(svg.getAttribute("height"), "300");
+        assert.equal(svg.querySelectorAll("tspan").length, 0);
+        chart.remove();
+    });
+
+    test("batang horizontal: label nilai pertama dan terakhir tidak terpotong di tepi", () => {
+        const id = fixture(320, 320);
+        const chart = createChart(id, { horizontal: true, labels: ["A"], series: [{ name: "S", values: [100] }], format: n => n + " %WMWM" });
+        const svg = document.querySelector(`#${id} svg`);
+        const ticks = [...svg.querySelectorAll("text")].filter(text => text.textContent.includes("%"));
+        for (const text of [ticks[0], ticks.at(-1)]) {
+            const center = Number(text.getAttribute("x"));
+            const half = text.getComputedTextLength() / 2;
+            assert.ok(center - half >= -0.5 && center + half <= svg.clientWidth + 0.5, `${text.textContent}: ${center} ± ${half}`);
+        }
+        chart.remove();
+    });
+
+    test("batang horizontal bertumpuk dengan nilai negatif", () => {
+        const id = fixture(480, 320);
+        const chart = createChart(id, {
+            horizontal: true, stacked: true, labels: ["P", "Q"],
+            series: [{ name: "A", values: [10, -10] }, { name: "B", values: [20, -5] }]
+        });
+        const root = document.getElementById(id);
+        const [a1, b1, a2, b2] = [...root.querySelectorAll(".crootjs-chart-bar")].map(bar => bar.getBoundingClientRect());
+        const zero = root.querySelector(".crootjs-chart-axis").getBoundingClientRect().left;
+        assert.ok(Math.abs(a1.left - zero) < 1.5 && b1.left > a1.right, "positif ke kanan dari nol, dengan celah");
+        assert.ok(Math.abs(a2.right - zero) < 1.5 && b2.right < a2.left, "negatif ke kiri dari nol, dengan celah");
+        chart.remove();
+    });
+
     test("format angka id-ID di sumbu dan tabel, bisa diganti", () => {
         const id = fixture(480, 320);
         const chart = createChart(id, { labels: ["a", "b"], series: [{ name: "Rp", values: [1234.5, 25000] }] });

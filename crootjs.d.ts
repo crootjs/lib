@@ -1,7 +1,7 @@
 // Deklarasi tipe CrootJS untuk import dari jsDelivr. Dibangkitkan oleh tools/build-types.py dari
 // kode sumber - jangan diubah manual. Salin ke folder proyek (di samping jsconfig.json),
 // lalu VS Code memberi autocomplete untuk:
-//   import { createMap } from "https://cdn.jsdelivr.net/gh/crootjs/lib@<versi>/map.min.js";
+//   import { createMap } from "https://cdn.jsdelivr.net/gh/crootjs/lib@<versi>/min/map.js";
 
 declare namespace CrootJS {
     type Failure = "timeout" | "abort" | "offline" | "network";
@@ -54,6 +54,34 @@ declare namespace CrootJS {
     interface DownloadOptions extends RequestOptions {
         /** Kalau diisi, file 2xx langsung disimpan browser dengan nama ini. */
         fileName?: string;
+    }
+    /** Satu potongan dari readStream. */
+    interface StreamItem {
+        event: string;
+        /** Teks aslinya. */
+        data: string;
+        id: string;
+        /** Hasil JSON.parse, atau null. */
+        json: any;
+    }
+    interface StreamOptions extends RequestOptions {
+        method?: string;
+    }
+    interface StreamTextOptions extends StreamOptions {
+        pick?: (json: any, item: StreamItem) => string;
+        /** Teks lengkap => HTML yang aman, mis. markdownToHTML. */
+        render?: (text: string) => string;
+        onText?: (text: string, piece: string) => void;
+    }
+    interface PasskeyOptions extends RequestOptions {
+        /** Isi request pertama, mis. { username }. */
+        data?: any;
+        /** Header tambahan untuk request kedua, dari jawaban pertama. */
+        verifyHeaders?: (data: any, headers: Headers) => Record<string, string>;
+    }
+    interface PasskeyResult<T = any> extends Result<T, "unsupported" | "cancelled" | "exists" | "domain" | "failed"> {
+        /** Langkah terakhir yang dicapai. */
+        step: "options" | "browser" | "verify";
     }
 }
 
@@ -327,6 +355,50 @@ declare module "https://cdn.jsdelivr.net/gh/crootjs/lib@*/chart.min.js" {
      * atau null kalau elemennya tidak ada.
      */
     export function createChart(id: string, config: any): { element: HTMLElement; update(changes: Record<string, any>): void; remove(): void } | null;
+}
+
+declare module "https://cdn.jsdelivr.net/gh/crootjs/lib@*/combobox.js" {
+    /**
+     * Mengubah <select id="..."> menjadi pilihan yang bisa dicari. <select multiple> menjadi pilihan
+     * ganda dengan daftar terpilih yang bisa dihapus satu per satu. <option value=""> dianggap
+     * "belum memilih": teksnya menjadi placeholder, dan (kalau select tidak required) ada tombol
+     * untuk mengosongkan. <optgroup>, disabled, dan required ikut berlaku.
+     * options (semua opsional):
+     * source     fungsi async (query, { signal }) => [{ value, label, group, disabled }] untuk pilihan
+     * dari server, atau null kalau gagal. Yang dipilih ditambahkan sebagai <option>.
+     * signal dibatalkan begitu pengguna mengetik lagi; teruskan ke getJSON.
+     * minLength  jumlah huruf sebelum source dipanggil. Bawaan 1; 0 = langsung saat dibuka.
+     * delay      milidetik menunggu ketikan berhenti sebelum source dipanggil. Bawaan 250.
+     * limit      jumlah pilihan yang digambar sekaligus. Bawaan 100; sisanya dicapai dengan mengetik.
+     * placeholder  teks placeholder, menggantikan teks <option value="">.
+     * texts      object pengganti teks bawaan (lihat docs).
+     * Pilihan pengguna memicu event input dan change di <select>. Setelah mengubah select.value lewat
+     * kode, panggil refresh(). Mengembalikan { input, open(), close(), refresh(), remove() }, atau null
+     * kalau <select>-nya tidak ada.
+     */
+    export function initCombobox(id: string, options?: Record<string, any>): { input: HTMLInputElement; open(): void; close(): void; refresh(): void; remove(): void } | null;
+}
+
+declare module "https://cdn.jsdelivr.net/gh/crootjs/lib@*/combobox.min.js" {
+    /**
+     * Mengubah <select id="..."> menjadi pilihan yang bisa dicari. <select multiple> menjadi pilihan
+     * ganda dengan daftar terpilih yang bisa dihapus satu per satu. <option value=""> dianggap
+     * "belum memilih": teksnya menjadi placeholder, dan (kalau select tidak required) ada tombol
+     * untuk mengosongkan. <optgroup>, disabled, dan required ikut berlaku.
+     * options (semua opsional):
+     * source     fungsi async (query, { signal }) => [{ value, label, group, disabled }] untuk pilihan
+     * dari server, atau null kalau gagal. Yang dipilih ditambahkan sebagai <option>.
+     * signal dibatalkan begitu pengguna mengetik lagi; teruskan ke getJSON.
+     * minLength  jumlah huruf sebelum source dipanggil. Bawaan 1; 0 = langsung saat dibuka.
+     * delay      milidetik menunggu ketikan berhenti sebelum source dipanggil. Bawaan 250.
+     * limit      jumlah pilihan yang digambar sekaligus. Bawaan 100; sisanya dicapai dengan mengetik.
+     * placeholder  teks placeholder, menggantikan teks <option value="">.
+     * texts      object pengganti teks bawaan (lihat docs).
+     * Pilihan pengguna memicu event input dan change di <select>. Setelah mengubah select.value lewat
+     * kode, panggil refresh(). Mengembalikan { input, open(), close(), refresh(), remove() }, atau null
+     * kalau <select>-nya tidak ada.
+     */
+    export function initCombobox(id: string, options?: Record<string, any>): { input: HTMLInputElement; open(): void; close(): void; refresh(): void; remove(): void } | null;
 }
 
 declare module "https://cdn.jsdelivr.net/gh/crootjs/lib@*/config.js" {
@@ -2977,6 +3049,84 @@ declare module "https://cdn.jsdelivr.net/gh/crootjs/lib@*/openapi.min.js" {
     export function renderOpenAPI(id: string, source: any, options?: Record<string, any>): Promise<{ spec: Record<string, any>; element: HTMLElement; remove(): void } | null>;
 }
 
+declare module "https://cdn.jsdelivr.net/gh/crootjs/lib@*/passkey.js" {
+    /**
+     * Yang bisa dilakukan browser ini, untuk memutuskan tombol mana yang ditampilkan:
+     * supported  passkey bisa dipakai sama sekali (butuh https atau localhost).
+     * platform   perangkat ini sendiri bisa menyimpan passkey (sidik jari, wajah, PIN).
+     * autofill   passkey bisa ditawarkan di saran isian otomatis (loginPasskey dengan autofill).
+     */
+    export function passkeySupport(): Promise<{ supported: boolean; platform: boolean; autofill: boolean }>;
+    /**
+     * Mendaftarkan passkey baru untuk pengguna yang sudah masuk (atau sedang mendaftar).
+     * 1. POST optionsUrl (isi: options.data) -> PublicKeyCredentialCreationOptionsJSON dari server
+     * 2. browser meminta sidik jari/wajah/PIN dan membuat passkey
+     * 3. POST verifyUrl dengan hasilnya -> jawaban server
+     * Panggil dari klik tombol; Safari menolak tanpa tindakan pengguna.
+     * options (semua opsional):
+     * data           object untuk request pertama, misalnya { username }.
+     * headers        header untuk kedua request (token).
+     * verifyHeaders  fungsi (dataOpsi, headersOpsi) => object header tambahan untuk request kedua,
+     * misalnya pengenal sesi kalau server tidak memakai cookie.
+     * timeout        milidetik per request ke server (bukan lama pengguna menjawab). Bawaan 15000.
+     * signal         AbortSignal untuk membatalkan.
+     * Mengembalikan Promise yang tidak pernah reject dan memanggil responseFunction (boleh null)
+     * dengan { status, data, headers, error, step }. Berhasil = step "verify" dan status 2xx.
+     * step   langkah terakhir: "options", "browser", atau "verify".
+     * error  di step "browser": "cancelled" (ditutup atau kehabisan waktu), "exists" (perangkat ini
+     * sudah terdaftar), "unsupported", "domain" (rpId tidak cocok), "abort", "failed";
+     * di step lain sama dengan api.js.
+     */
+    export function registerPasskey<T = any>(optionsUrl: string, verifyUrl: string, responseFunction?: CrootJS.Callback<CrootJS.PasskeyResult<T>>, options?: CrootJS.PasskeyOptions): Promise<CrootJS.PasskeyResult<T>>;
+    /**
+     * Masuk dengan passkey. Langkah, options, dan hasilnya sama dengan registerPasskey, ditambah:
+     * autofill  true = tidak membuka dialog, tetapi menawarkan passkey di saran isian otomatis
+     * <input autocomplete="username webauthn">. Panggil sekali saat halaman dibuka, kalau
+     * passkeySupport().autofill true. Promise-nya menunggu sampai pengguna memilih, dan
+     * berakhir dengan error "abort" begitu loginPasskey/registerPasskey lain dipanggil.
+     */
+    export function loginPasskey<T = any>(optionsUrl: string, verifyUrl: string, responseFunction?: CrootJS.Callback<CrootJS.PasskeyResult<T>>, options?: CrootJS.PasskeyOptions & { autofill?: boolean }): Promise<CrootJS.PasskeyResult<T>>;
+}
+
+declare module "https://cdn.jsdelivr.net/gh/crootjs/lib@*/passkey.min.js" {
+    /**
+     * Yang bisa dilakukan browser ini, untuk memutuskan tombol mana yang ditampilkan:
+     * supported  passkey bisa dipakai sama sekali (butuh https atau localhost).
+     * platform   perangkat ini sendiri bisa menyimpan passkey (sidik jari, wajah, PIN).
+     * autofill   passkey bisa ditawarkan di saran isian otomatis (loginPasskey dengan autofill).
+     */
+    export function passkeySupport(): Promise<{ supported: boolean; platform: boolean; autofill: boolean }>;
+    /**
+     * Mendaftarkan passkey baru untuk pengguna yang sudah masuk (atau sedang mendaftar).
+     * 1. POST optionsUrl (isi: options.data) -> PublicKeyCredentialCreationOptionsJSON dari server
+     * 2. browser meminta sidik jari/wajah/PIN dan membuat passkey
+     * 3. POST verifyUrl dengan hasilnya -> jawaban server
+     * Panggil dari klik tombol; Safari menolak tanpa tindakan pengguna.
+     * options (semua opsional):
+     * data           object untuk request pertama, misalnya { username }.
+     * headers        header untuk kedua request (token).
+     * verifyHeaders  fungsi (dataOpsi, headersOpsi) => object header tambahan untuk request kedua,
+     * misalnya pengenal sesi kalau server tidak memakai cookie.
+     * timeout        milidetik per request ke server (bukan lama pengguna menjawab). Bawaan 15000.
+     * signal         AbortSignal untuk membatalkan.
+     * Mengembalikan Promise yang tidak pernah reject dan memanggil responseFunction (boleh null)
+     * dengan { status, data, headers, error, step }. Berhasil = step "verify" dan status 2xx.
+     * step   langkah terakhir: "options", "browser", atau "verify".
+     * error  di step "browser": "cancelled" (ditutup atau kehabisan waktu), "exists" (perangkat ini
+     * sudah terdaftar), "unsupported", "domain" (rpId tidak cocok), "abort", "failed";
+     * di step lain sama dengan api.js.
+     */
+    export function registerPasskey<T = any>(optionsUrl: string, verifyUrl: string, responseFunction?: CrootJS.Callback<CrootJS.PasskeyResult<T>>, options?: CrootJS.PasskeyOptions): Promise<CrootJS.PasskeyResult<T>>;
+    /**
+     * Masuk dengan passkey. Langkah, options, dan hasilnya sama dengan registerPasskey, ditambah:
+     * autofill  true = tidak membuka dialog, tetapi menawarkan passkey di saran isian otomatis
+     * <input autocomplete="username webauthn">. Panggil sekali saat halaman dibuka, kalau
+     * passkeySupport().autofill true. Promise-nya menunggu sampai pengguna memilih, dan
+     * berakhir dengan error "abort" begitu loginPasskey/registerPasskey lain dipanggil.
+     */
+    export function loginPasskey<T = any>(optionsUrl: string, verifyUrl: string, responseFunction?: CrootJS.Callback<CrootJS.PasskeyResult<T>>, options?: CrootJS.PasskeyOptions & { autofill?: boolean }): Promise<CrootJS.PasskeyResult<T>>;
+}
+
 declare module "https://cdn.jsdelivr.net/gh/crootjs/lib@*/pwa.js" {
     /**
      * Mendaftarkan service worker situs Anda (file di domain sendiri, mis. "sw.js" di samping index.html).
@@ -3187,6 +3337,104 @@ declare module "https://cdn.jsdelivr.net/gh/crootjs/lib@*/stp.min.js" {
     export function sendSTP(phoneNumber: any, captchaToken: any): Promise<any>;
     export function verifySTP(phoneNumber: any, password: any): Promise<any>;
     export function resendSTP(phoneNumber: any): Promise<any>;
+}
+
+declare module "https://cdn.jsdelivr.net/gh/crootjs/lib@*/stream.js" {
+    /**
+     * Pengurai Server-Sent Events menurut standar WHATWG HTML. push(teks) boleh dipanggil dengan
+     * potongan yang terputus di mana saja; onEvent({ event, data, id }) dipanggil untuk setiap
+     * kejadian yang sudah lengkap (ditutup baris kosong). Kejadian yang terpotong di akhir tidak
+     * dikirim, sesuai standar: datanya bisa saja baru separuh.
+     */
+    export function createEventParser(onEvent: any): { push(text: string): void };
+    /**
+     * Mengirim request dan memanggil onEvent({ event, data, id, json }) untuk setiap potongan yang
+     * datang: data = teks aslinya, json = hasil JSON.parse atau null (mis. penutup "[DONE]").
+     * datajson dikirim sebagai JSON dengan POST; null = GET tanpa body.
+     * options (semua opsional):
+     * method   Bawaan "POST" kalau ada datajson, selain itu "GET".
+     * headers  object header tambahan (token).
+     * timeout  milidetik tanpa data sama sekali sebelum dibatalkan. Bawaan 60000; dihitung ulang
+     * setiap ada data, jadi jawaban yang panjang tetap bisa selesai.
+     * signal   AbortSignal untuk menghentikan (tombol "Berhenti").
+     * Mengembalikan Promise { status, data, headers, error } yang tidak pernah reject, selesai saat
+     * alirannya berakhir. Aliran utuh = status 2xx DAN error null: kalau koneksi putus di tengah jalan,
+     * status tetap 200 tetapi error "network", "timeout", "abort", atau "offline". data hanya terisi
+     * untuk status selain 2xx (badan galat dari server, JSON atau teks).
+     * error "callback" kalau onEvent sendiri melempar error; alirannya dihentikan.
+     */
+    export function readStream(target_url: string, datajson: any, onEvent: (item: CrootJS.StreamItem) => void, options?: CrootJS.StreamOptions): Promise<CrootJS.Result<any, "callback">>;
+    /**
+     * Potongan teks jawaban dari satu kejadian JSON, untuk format OpenAI (Chat Completions dan
+     * Responses) dan yang kompatibel dengannya, Anthropic, Gemini, dan Ollama. "" kalau kejadian itu
+     * tidak membawa teks jawaban (pembuka, penutup, pemakaian token, penalaran model).
+     */
+    export function pickText(json: any): string;
+    /**
+     * Menulis jawaban yang mengalir ke dalam elemen id. Argumen dan hasilnya sama dengan readStream,
+     * ditambah text = seluruh teks yang diterima (juga kalau berhenti di tengah jalan).
+     * options tambahan:
+     * pick    fungsi (json, item) => teks untuk format lain. Bawaan pickText, atau teks apa adanya
+     * untuk kejadian yang bukan JSON (selain "[DONE]").
+     * render  fungsi teks => HTML, mis. markdownToHTML dari markdown.js. Tanpa render, jawaban
+     * dimasukkan sebagai teks biasa. Hasil render dipasang sebagai HTML: jawaban model tidak
+     * bisa dipercaya, jadi pakai hanya perender yang aman.
+     * onText  dipanggil dengan (teksLengkap, potongan) setiap ada teks baru.
+     * Galat yang dikirim server di tengah aliran (mis. model kelebihan beban) menghasilkan error
+     * "stream" dengan data = kejadian galatnya.
+     * Elemen diberi aria-busy selama mengalir; beri aria-live="polite" di HTML supaya pembaca layar
+     * membacakan jawabannya sekali, saat selesai.
+     */
+    export function streamText(id: string, target_url: string, datajson: any, options?: CrootJS.StreamTextOptions): Promise<CrootJS.Result<any, "callback" | "stream" | "element"> & { text: string }>;
+}
+
+declare module "https://cdn.jsdelivr.net/gh/crootjs/lib@*/stream.min.js" {
+    /**
+     * Pengurai Server-Sent Events menurut standar WHATWG HTML. push(teks) boleh dipanggil dengan
+     * potongan yang terputus di mana saja; onEvent({ event, data, id }) dipanggil untuk setiap
+     * kejadian yang sudah lengkap (ditutup baris kosong). Kejadian yang terpotong di akhir tidak
+     * dikirim, sesuai standar: datanya bisa saja baru separuh.
+     */
+    export function createEventParser(onEvent: any): { push(text: string): void };
+    /**
+     * Mengirim request dan memanggil onEvent({ event, data, id, json }) untuk setiap potongan yang
+     * datang: data = teks aslinya, json = hasil JSON.parse atau null (mis. penutup "[DONE]").
+     * datajson dikirim sebagai JSON dengan POST; null = GET tanpa body.
+     * options (semua opsional):
+     * method   Bawaan "POST" kalau ada datajson, selain itu "GET".
+     * headers  object header tambahan (token).
+     * timeout  milidetik tanpa data sama sekali sebelum dibatalkan. Bawaan 60000; dihitung ulang
+     * setiap ada data, jadi jawaban yang panjang tetap bisa selesai.
+     * signal   AbortSignal untuk menghentikan (tombol "Berhenti").
+     * Mengembalikan Promise { status, data, headers, error } yang tidak pernah reject, selesai saat
+     * alirannya berakhir. Aliran utuh = status 2xx DAN error null: kalau koneksi putus di tengah jalan,
+     * status tetap 200 tetapi error "network", "timeout", "abort", atau "offline". data hanya terisi
+     * untuk status selain 2xx (badan galat dari server, JSON atau teks).
+     * error "callback" kalau onEvent sendiri melempar error; alirannya dihentikan.
+     */
+    export function readStream(target_url: string, datajson: any, onEvent: (item: CrootJS.StreamItem) => void, options?: CrootJS.StreamOptions): Promise<CrootJS.Result<any, "callback">>;
+    /**
+     * Potongan teks jawaban dari satu kejadian JSON, untuk format OpenAI (Chat Completions dan
+     * Responses) dan yang kompatibel dengannya, Anthropic, Gemini, dan Ollama. "" kalau kejadian itu
+     * tidak membawa teks jawaban (pembuka, penutup, pemakaian token, penalaran model).
+     */
+    export function pickText(json: any): string;
+    /**
+     * Menulis jawaban yang mengalir ke dalam elemen id. Argumen dan hasilnya sama dengan readStream,
+     * ditambah text = seluruh teks yang diterima (juga kalau berhenti di tengah jalan).
+     * options tambahan:
+     * pick    fungsi (json, item) => teks untuk format lain. Bawaan pickText, atau teks apa adanya
+     * untuk kejadian yang bukan JSON (selain "[DONE]").
+     * render  fungsi teks => HTML, mis. markdownToHTML dari markdown.js. Tanpa render, jawaban
+     * dimasukkan sebagai teks biasa. Hasil render dipasang sebagai HTML: jawaban model tidak
+     * bisa dipercaya, jadi pakai hanya perender yang aman.
+     * onText  dipanggil dengan (teksLengkap, potongan) setiap ada teks baru.
+     * Galat yang dikirim server di tengah aliran (mis. model kelebihan beban) menghasilkan error
+     * "stream" dengan data = kejadian galatnya.
+     * Elemen diberi aria-busy selama mengalir; beri aria-live="polite" di HTML supaya pembaca layar
+     * membacakan jawabannya sekali, saat selesai.
+     */
+    export function streamText(id: string, target_url: string, datajson: any, options?: CrootJS.StreamTextOptions): Promise<CrootJS.Result<any, "callback" | "stream" | "element"> & { text: string }>;
 }
 
 declare module "https://cdn.jsdelivr.net/gh/crootjs/lib@*/table.js" {

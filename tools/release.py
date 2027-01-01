@@ -54,11 +54,11 @@ def sections():
 
 def tag_with_min(tag):
     act(sys.executable, os.path.join("tools", "build-min.py"))
-    built = sorted(os.path.basename(path) for pattern in ("*.min.js", "*.min.js.map", "*.min.css", "*.min.css.map", "integrity.json") for path in glob.glob(os.path.join(LIB, pattern)))
+    built = sorted(os.path.relpath(path, LIB) for pattern in ("min/*", "*.min.js", "*.min.js.map", "*.min.css", "*.min.css.map", "integrity.json") for path in glob.glob(os.path.join(LIB, pattern)))
     if DRY_RUN:
         print(f"+ commit {tag} (main + {len(built)} berkas .min) di branch {DIST}, tag {tag}")
         return
-    # Pohon commit rilis = main + .min.js + .min.css + integrity.json, disusun di index sementara supaya working tree dan
+    # Pohon commit rilis = main + min/ + .min.js + .min.css + integrity.json, disusun di index sementara supaya working tree dan
     # branch yang sedang aktif tidak tersentuh (-f karena .gitignore menolak *.min.js di main).
     index = os.path.join(LIB, ".git", "release-index")
     env = {**os.environ, "GIT_INDEX_FILE": index}
@@ -76,7 +76,7 @@ def tag_with_min(tag):
     else:
         orphans = run("git", "tag", "--no-merged", "HEAD", "-l", "v*").stdout.split()
         parents += [run("git", "rev-parse", f"{name}^{{commit}}").stdout.strip() for name in orphans]
-    args = ["git", "commit-tree", tree, "-m", f"{tag}: built .min.js (importing .min.js) and .min.css files, and integrity.json"]
+    args = ["git", "commit-tree", tree, "-m", f"{tag}: built min/, .min.js and .min.css files, and integrity.json"]
     for parent in parents:
         args += ["-p", parent]
     commit = run(*args).stdout.strip()

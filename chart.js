@@ -56,6 +56,7 @@ function injectStyles() {
 const defaultFormat = new Intl.NumberFormat("id-ID").format;
 const compactFormat = new Intl.NumberFormat("id-ID", { notation: "compact", maximumFractionDigits: 1 }).format;
 const percentFormat = new Intl.NumberFormat("id-ID", { style: "percent", maximumFractionDigits: 1 }).format;
+const LINE_HEIGHT = 15;   // jarak baris label batang horizontal (teks 12 px)
 const TYPE_NAMES = { bar: "batang", line: "garis", donut: "donat" };
 const charts = new WeakMap();
 
@@ -97,7 +98,12 @@ function html(tag, className, parent) {
 const isValue = value => typeof value === "number" && Number.isFinite(value);
 
 // Batang dengan ujung data membulat 4 px dan pangkal persegi di garis dasar.
-function barPath(x, width, base, end, rounded) {
+function barPath(x, width, base, end, rounded, horizontal) {
+    if (horizontal) {
+        const r = rounded ? Math.min(4, width / 2, Math.abs(base - end)) : 0;
+        const inner = end - Math.sign(end - base) * r;
+        return `M${base},${x}H${inner}Q${end},${x} ${end},${x + r}V${x + width - r}Q${end},${x + width} ${inner},${x + width}H${base}Z`;
+    }
     const up = end < base;
     const r = rounded ? Math.min(4, width / 2, Math.abs(base - end)) : 0;
     const s = up ? 1 : -1;
@@ -127,7 +133,7 @@ export function createChart(id, config) {
     charts.get(container)?.remove();
     injectStyles();
 
-    const state = { type: "bar", labels: [], series: [], stacked: false, height: 300, ...config };
+    const state = { type: "bar", labels: [], series: [], stacked: false, horizontal: false, ...config };
     container.classList.add("crootjs-chart");
     const plot = html("div", "crootjs-chart-plot", container);
     const svg = el("svg", { role: "img", tabindex: "0", "aria-labelledby": `${id}-chart-title`, "aria-describedby": `${id}-chart-desc` }, plot);
@@ -172,15 +178,55 @@ export function createChart(id, config) {
         legend.replaceChildren();
         el("title", { id: `${id}-chart-title` }, svg).textContent = state.title || `Grafik ${TYPE_NAMES[state.type]}`;
         const desc = el("desc", { id: `${id}-chart-desc` }, svg);
-        svg.setAttribute("width", width);
-        svg.setAttribute("height", state.height);
-        svg.setAttribute("viewBox", `0 0 ${width} ${state.height}`);
-
         if (state.type === "donut") renderDonut(format, desc);
         else renderAxes(format, desc);
         renderTable(format);
         if (active >= items.length) active = items.length - 1;
         if (active >= 0 && !tooltip.hidden) show(active, false);
+    }
+
+    function resize(height) {
+        svg.setAttribute("width", width);
+        svg.setAttribute("height", height);
+        svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+        return height;
+    }
+
+    // Label batang horizontal dipecah per kata (kata yang terlalu panjang: per huruf) supaya
+    // tampil utuh di kolom selebar paling banyak 40 % grafik.
+    function wrapLabels(labels) {
+        const probe = el("text", { class: "crootjs-chart-text", visibility: "hidden" }, svg);
+        const measure = text => {
+            probe.textContent = text;
+            return probe.getComputedTextLength();
+        };
+        const limit = width * 0.4;
+        let widest = 0;
+        const wrapped = labels.map(label => {
+            const lines = [];
+            let line = "";
+            for (const word of String(label).split(/\s+/)) {
+                const joined = line ? `${line} ${word}` : word;
+                if (measure(joined) <= limit) {
+                    line = joined;
+                    continue;
+                }
+                if (line) lines.push(line);
+                line = "";
+                for (const letter of word) {
+                    if (line && measure(line + letter) > limit) {
+                        lines.push(line);
+                        line = "";
+                    }
+                    line += letter;
+                }
+            }
+            lines.push(line);
+            for (const text of lines) widest = Math.max(widest, measure(text));
+            return lines;
+        });
+        probe.remove();
+        return { wrapped, widest };
     }
 
     function legendItem(color, label, line, extra) {
@@ -192,9 +238,10 @@ export function createChart(id, config) {
     }
 
     function renderAxes(format, desc) {
-        const { labels, series, height } = state;
+        const { labels, series } = state;
         const isBar = state.type !== "line";
         const stacked = isBar && state.stacked;
+        const horizontal = isBar && state.horizontal;
         const colors = colorsFor(series.length);
         const n = labels.length;
         const valueAt = (s, i) => (isValue(s.values[i]) ? s.values[i] : null);
@@ -229,41 +276,78 @@ export function createChart(id, config) {
 
         const top = 10;
         const bottom = 26;
-        const scale = niceScale(lo, hi, Math.max(2, Math.floor((height - top - bottom) / 48)));
+        const column = horizontal ? wrapLabels(labels) : null;
+        let height = state.height ?? 300;
+        if (horizontal) {
+            // Tinggi mengikuti isi: setiap baris muat untuk batang dan labelnya, jadi height hanya
+            // batas bawah.
+            const bars = stacked ? 1 : Math.max(1, series.length);
+            const lines = Math.max(1, ...column.wrapped.map(label => label.length));
+            const row = Math.max(28, (bars * 16 + (bars - 1) * 2) / 0.8, lines * LINE_HEIGHT + 10);
+            height = Math.max(state.height ?? 0, Math.ceil(top + bottom + n * row));
+        }
+        resize(height);
+        const room = horizontal ? (width - column.widest) / 72 : (height - top - bottom) / 48;
+        const scale = niceScale(lo, hi, Math.max(2, Math.floor(room)));
         const axisFormat = state.format || (Math.max(Math.abs(scale.min), Math.abs(scale.max)) >= 10000 ? compactFormat : defaultFormat);
         const tickLabels = scale.ticks.map(axisFormat);
-        const left = Math.max(...tickLabels.map(t => t.length)) * 7 + 10;
-        const right = 8;
+        // Label nilai batang horizontal berpusat di garisnya: sisakan setengah lebar label pertama dan terakhir.
+        const half = index => Math.ceil(wrapLabels([tickLabels.at(index)]).widest / 2);
+        const left = horizontal ? Math.max(Math.ceil(column.widest) + 10, half(0)) : Math.max(...tickLabels.map(t => t.length)) * 7 + 10;
+        const right = horizontal ? Math.max(8, half(-1)) : 8;
         const plotW = Math.max(1, width - left - right);
         const plotH = height - top - bottom;
-        const y = v => top + plotH - ((v - scale.min) / (scale.max - scale.min)) * plotH;
-        const band = plotW / Math.max(1, n);
-        const cx = i => left + band * (i + 0.5);
+        const share = v => (v - scale.min) / (scale.max - scale.min);
+        const y = v => top + plotH - share(v) * plotH;
+        const x = v => left + share(v) * plotW;
+        const start = horizontal ? top : left;
+        const band = (horizontal ? plotH : plotW) / Math.max(1, n);
+        const center = i => start + band * (i + 0.5);
 
         const chrome = el("g", { "aria-hidden": "true" }, svg);
         scale.ticks.forEach((tick, i) => {
-            const ty = Math.round(y(tick)) + 0.5;
-            el("line", { class: tick === 0 ? "crootjs-chart-axis" : "crootjs-chart-grid", x1: left, x2: left + plotW, y1: ty, y2: ty }, chrome);
-            el("text", { class: "crootjs-chart-text crootjs-chart-tick", x: left - 8, y: ty, "text-anchor": "end", "dominant-baseline": "middle" }, chrome).textContent = tickLabels[i];
+            const at = Math.round((horizontal ? x : y)(tick)) + 0.5;
+            const line = horizontal ? { x1: at, x2: at, y1: top, y2: top + plotH } : { x1: left, x2: left + plotW, y1: at, y2: at };
+            const text = horizontal
+                ? { x: at, y: top + plotH + 18, "text-anchor": "middle" }
+                : { x: left - 8, y: at, "text-anchor": "end", "dominant-baseline": "middle" };
+            el("line", { class: tick === 0 ? "crootjs-chart-axis" : "crootjs-chart-grid", ...line }, chrome);
+            el("text", { class: "crootjs-chart-text crootjs-chart-tick", ...text }, chrome).textContent = tickLabels[i];
         });
-        const longest = Math.max(1, ...labels.map(l => String(l).length));
-        const every = Math.max(1, Math.ceil((longest * 7 + 8) / band));
-        labels.forEach((label, i) => {
-            if (i % every) return;
-            el("text", { class: "crootjs-chart-text", x: cx(i), y: top + plotH + 18, "text-anchor": "middle" }, chrome).textContent = label;
-        });
+        if (horizontal) {
+            column.wrapped.forEach((lines, i) => {
+                const text = el("text", { class: "crootjs-chart-text", "text-anchor": "end" }, chrome);
+                const first = center(i) - (lines.length - 1) * LINE_HEIGHT / 2;
+                lines.forEach((line, j) => {
+                    el("tspan", { x: left - 8, y: first + j * LINE_HEIGHT, "dominant-baseline": "middle" }, text).textContent = line;
+                });
+            });
+        } else {
+            const longest = Math.max(1, ...labels.map(l => String(l).length));
+            const every = Math.max(1, Math.ceil((longest * 7 + 8) / band));
+            labels.forEach((label, i) => {
+                if (i % every) return;
+                el("text", { class: "crootjs-chart-text", x: center(i), y: top + plotH + 18, "text-anchor": "middle" }, chrome).textContent = label;
+            });
+        }
 
-        const highlight = el("rect", { class: "crootjs-chart-band", x: 0, y: top, width: band, height: plotH, visibility: "hidden" }, svg);
+        const highlight = el("rect", {
+            class: "crootjs-chart-band", x: left, y: top,
+            width: horizontal ? plotW : band, height: horizontal ? band : plotH, visibility: "hidden"
+        }, svg);
         const marks = el("g", {}, svg);
         const overlay = el("g", { "aria-hidden": "true" }, svg);
-        const tops = new Array(n).fill(top + plotH);
+        // Ujung data tiap label, tempat tooltip: paling atas, atau paling kanan untuk batang horizontal.
+        const ends = new Array(n).fill(horizontal ? left : top + plotH);
+        const reach = (i, ...at) => { ends[i] = horizontal ? Math.max(ends[i], ...at) : Math.min(ends[i], ...at); };
 
         if (isBar) {
+            const at = horizontal ? x : y;
             const k = series.length;
             const barW = stacked ? Math.min(24, band * 0.6) : Math.max(1, Math.min(24, (band * 0.8 - (k - 1) * 2) / Math.max(1, k)));
             const groupW = stacked ? barW : k * barW + (k - 1) * 2;
             for (let i = 0; i < n; i++) {
-                const x0 = cx(i) - groupW / 2;
+                const x0 = center(i) - groupW / 2;
                 let pos = 0;
                 let neg = 0;
                 const lastPos = series.findLastIndex(s => (valueAt(s, i) ?? 0) > 0);
@@ -275,21 +359,21 @@ export function createChart(id, config) {
                     let end;
                     let outer = true;
                     if (stacked) {
-                        const start = v > 0 ? pos : neg;
+                        const from = v > 0 ? pos : neg;
                         if (v > 0) pos += v; else neg += v;
-                        base = y(start);
-                        end = y(start + v);
+                        base = at(from);
+                        end = at(from + v);
                         outer = j === (v > 0 ? lastPos : lastNeg);
                         // Celah 2 px warna permukaan memisahkan segmen yang bertumpuk.
-                        if (!outer) end += v > 0 ? Math.min(2, base - end) : -Math.min(2, end - base);
+                        if (!outer) end -= Math.sign(end - base) * Math.min(2, Math.abs(end - base));
                     } else {
-                        base = y(0);
-                        end = y(v);
+                        base = at(0);
+                        end = at(v);
                     }
-                    const x = stacked ? x0 : x0 + j * (barW + 2);
-                    const bar = el("path", { class: "crootjs-chart-bar", d: barPath(x, barW, base, end, outer) }, marks);
+                    const side = stacked ? x0 : x0 + j * (barW + 2);
+                    const bar = el("path", { class: "crootjs-chart-bar", d: barPath(side, barW, base, end, outer, horizontal) }, marks);
                     bar.style.fill = colors[j];
-                    tops[i] = Math.min(tops[i], end, base);
+                    reach(i, end, base);
                 });
             }
         } else {
@@ -300,9 +384,9 @@ export function createChart(id, config) {
                 for (let i = 0; i < n; i++) {
                     const v = valueAt(s, i);
                     if (v === null) { pen = "M"; continue; }
-                    d += `${pen}${cx(i)},${y(v)}`;
+                    d += `${pen}${center(i)},${y(v)}`;
                     pen = "L";
-                    tops[i] = Math.min(tops[i], y(v));
+                    reach(i, y(v));
                 }
                 const line = el("path", { class: "crootjs-chart-line", d }, marks);
                 line.style.stroke = colors[j];
@@ -310,7 +394,7 @@ export function createChart(id, config) {
                 for (let i = 0; i < n; i++) {
                     const v = valueAt(s, i);
                     if (v === null) continue;
-                    el("circle", { class: "crootjs-chart-dot", cx: cx(i), cy: y(v), r: 4 }, marks).style.fill = colors[j];
+                    el("circle", { class: "crootjs-chart-dot", cx: center(i), cy: y(v), r: 4 }, marks).style.fill = colors[j];
                 }
             });
         }
@@ -320,20 +404,20 @@ export function createChart(id, config) {
 
         items = labels.map((label, i) => ({
             label,
-            x: cx(i),
-            y: tops[i],
+            x: horizontal ? ends[i] : center(i),
+            y: horizontal ? top + band * i : ends[i],
             rows: series.map((s, j) => ({ name: s.name, color: colors[j], value: valueAt(s, i) === null ? "–" : format(valueAt(s, i)) })),
             focus() {
                 overlay.replaceChildren();
                 if (isBar) {
-                    highlight.setAttribute("x", left + band * i);
+                    highlight.setAttribute(horizontal ? "y" : "x", start + band * i);
                     highlight.setAttribute("visibility", "visible");
                     return;
                 }
-                el("line", { class: "crootjs-chart-cross", x1: cx(i), x2: cx(i), y1: top, y2: top + plotH }, overlay);
+                el("line", { class: "crootjs-chart-cross", x1: center(i), x2: center(i), y1: top, y2: top + plotH }, overlay);
                 series.forEach((s, j) => {
                     const v = valueAt(s, i);
-                    if (v !== null) el("circle", { class: "crootjs-chart-dot", cx: cx(i), cy: y(v), r: 5 }, overlay).style.fill = colors[j];
+                    if (v !== null) el("circle", { class: "crootjs-chart-dot", cx: center(i), cy: y(v), r: 5 }, overlay).style.fill = colors[j];
                 });
             },
             blur() {
@@ -341,20 +425,26 @@ export function createChart(id, config) {
                 overlay.replaceChildren();
             }
         }));
-        pick = (px) => (px < left || px > left + plotW || !n ? -1 : Math.min(n - 1, Math.floor((px - left) / band)));
+        pick = (px, py) => {
+            // Baris batang horizontal termasuk labelnya di kiri.
+            if (!n || px > left + plotW || px < (horizontal ? 0 : left)) return -1;
+            if (horizontal && (py < top || py > top + plotH)) return -1;
+            return Math.min(n - 1, Math.floor(((horizontal ? py : px) - start) / band));
+        };
         const names = series.map(s => s.name).join(", ");
         desc.textContent = state.description ||
-            `Grafik ${TYPE_NAMES[state.type]}${stacked ? " bertumpuk" : ""}, ${n} label, ${series.length} seri: ${names}. ` +
-            `Sumbu nilai ${axisFormat(scale.min)} sampai ${axisFormat(scale.max)}. Tekan panah kiri atau kanan untuk membaca nilai.`;
+            `Grafik ${TYPE_NAMES[state.type]}${horizontal ? " horizontal" : ""}${stacked ? " bertumpuk" : ""}, ${n} label, ${series.length} seri: ${names}. ` +
+            `Sumbu nilai ${axisFormat(scale.min)} sampai ${axisFormat(scale.max)}. Tekan panah ${horizontal ? "atas atau bawah" : "kiri atau kanan"} untuk membaca nilai.`;
     }
 
     function renderDonut(format, desc) {
         const slices = donutSlices();
         const colors = state.colors || PALETTE;
         const total = slices.reduce((sum, slice) => sum + slice.value, 0);
+        const height = resize(state.height ?? 300);
         const cx = width / 2;
-        const cy = state.height / 2;
-        const r = Math.max(10, Math.min(width, state.height) / 2 - 6);
+        const cy = height / 2;
+        const r = Math.max(10, Math.min(width, height) / 2 - 6);
         const inner = r * 0.62;
         const marks = el("g", {}, svg);
         let angle = 0;

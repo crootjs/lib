@@ -9,6 +9,7 @@ node_modules
 output
 
 # Dibuat tools/build-min.py hanya untuk commit tag rilis, bukan untuk main
+min/
 *.min.js
 *.min.js.map
 *.min.css

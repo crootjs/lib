@@ -2,7 +2,7 @@
 (termasuk dependensi dari dependensi), dan potongan <link rel="modulepreload"> untuk masing-masing.
 Hasilnya ditempel ke docs (README "Memuat lebih cepat").
 
-Tanpa modulepreload browser baru tahu storage.min.js dibutuhkan setelah api.min.js selesai
+Tanpa modulepreload browser baru tahu min/storage.js dibutuhkan setelah min/api.js selesai
 diunduh: setiap tingkat import menambah satu kali bolak-balik ke server (~150 ms di seluler).
 
 Dengan versi rilis, setiap baris juga diberi integrity (hash SRI dari integrity.json rilis itu,
@@ -17,7 +17,7 @@ import re
 import sys
 
 LIB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CDN = "https://cdn.jsdelivr.net/gh/crootjs/lib@{version}/{name}.min.js"
+CDN = "https://cdn.jsdelivr.net/gh/crootjs/lib@{version}/min/{name}.js"
 # Hanya pernyataan di awal baris, bukan contoh import di dalam komentar.
 STATEMENT = re.compile(r"""^(?:import|export)\b[^;]*?\bfrom\s*["']\./([\w-]+)\.js["']|^import\s*["']\./([\w-]+)\.js["']""", re.M)
 
@@ -26,7 +26,7 @@ def direct():
     deps = {}
     for path in sorted(glob.glob(os.path.join(LIB, "*.js"))):
         name = os.path.basename(path)[:-3]
-        if name.endswith(".min"):
+        if name.endswith(".min"):   # hasil build lokal
             continue
         found = []
         for match in STATEMENT.finditer(open(path, encoding="utf-8").read()):
@@ -70,10 +70,10 @@ def main():
         print(f"| `{name}.js` | {', '.join(f'`{dep}.js`' for dep in needed)} | {levels} |")
     print()
     for name, needed, _ in rows:
-        print(f"`{name}.min.js`:\n")
+        print(f"`min/{name}.js`:\n")
         print("```html")
         for module in [name] + needed:
-            integrity = f' integrity="{sri.integrity(version, module + ".min.js")}"' if sri else ""
+            integrity = f' integrity="{sri.integrity(version, f"min/{module}.js")}"' if sri else ""
             print(f'<link rel="modulepreload" href="{CDN.format(version=version, name=module)}"{integrity}>')
         print("```\n")
 

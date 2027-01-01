@@ -24,5 +24,8 @@ import "./markdown.test.js";
 import "./toast.test.js";
 import "./yaml.test.js";
 import "./openapi.test.js";
+import "./combobox.test.js";
+import "./stream.test.js";
+import "./passkey.test.js";
 
 run();

@@ -1,6 +1,6 @@
 """Membangkitkan crootjs.d.ts dari kode sumber: satu file deklarasi TypeScript untuk semua
 modul, ditulis sebagai `declare module "https://cdn.jsdelivr.net/gh/crootjs/lib@*/<modul>.js"`
-(dan .min.js), supaya VS Code memberi autocomplete, urutan parameter, dan dokumentasi untuk
+(dan .min.js; min/<modul>.js sudah tercakup, karena "*" di TypeScript juga cocok dengan "/"), supaya VS Code memberi autocomplete, urutan parameter, dan dokumentasi untuk
 import langsung dari CDN. Komentar di atas setiap fungsi menjadi JSDoc-nya.
 
     python3 tools/build-types.py        # dari folder lib; jalankan setiap rilis
@@ -66,6 +66,34 @@ SHARED = """declare namespace CrootJS {
         /** Kalau diisi, file 2xx langsung disimpan browser dengan nama ini. */
         fileName?: string;
     }
+    /** Satu potongan dari readStream. */
+    interface StreamItem {
+        event: string;
+        /** Teks aslinya. */
+        data: string;
+        id: string;
+        /** Hasil JSON.parse, atau null. */
+        json: any;
+    }
+    interface StreamOptions extends RequestOptions {
+        method?: string;
+    }
+    interface StreamTextOptions extends StreamOptions {
+        pick?: (json: any, item: StreamItem) => string;
+        /** Teks lengkap => HTML yang aman, mis. markdownToHTML. */
+        render?: (text: string) => string;
+        onText?: (text: string, piece: string) => void;
+    }
+    interface PasskeyOptions extends RequestOptions {
+        /** Isi request pertama, mis. { username }. */
+        data?: any;
+        /** Header tambahan untuk request kedua, dari jawaban pertama. */
+        verifyHeaders?: (data: any, headers: Headers) => Record<string, string>;
+    }
+    interface PasskeyResult<T = any> extends Result<T, "unsupported" | "cancelled" | "exists" | "domain" | "failed"> {
+        /** Langkah terakhir yang dicapai. */
+        step: "options" | "browser" | "verify";
+    }
 }
 """
 
@@ -86,6 +114,15 @@ OVERRIDES = {
     ("api.js", "downloadFile"): [
         "downloadFile(target_url: string, responseFunction?: CrootJS.Callback<CrootJS.Result<Blob | any>>, options?: CrootJS.DownloadOptions): Promise<CrootJS.Result<Blob | any>>",
     ],
+    ("stream.js", "readStream"): [
+        "readStream(target_url: string, datajson: any, onEvent: (item: CrootJS.StreamItem) => void, options?: CrootJS.StreamOptions): Promise<CrootJS.Result<any, \"callback\">>",
+    ],
+    ("stream.js", "streamText"): [
+        "streamText(id: string, target_url: string, datajson: any, options?: CrootJS.StreamTextOptions): Promise<CrootJS.Result<any, \"callback\" | \"stream\" | \"element\"> & { text: string }>",
+    ],
+    **{("passkey.js", name): [
+        f"{name}<T = any>(optionsUrl: string, verifyUrl: string, responseFunction?: CrootJS.Callback<CrootJS.PasskeyResult<T>>, options?: {kind}): Promise<CrootJS.PasskeyResult<T>>",
+    ] for name, kind in (("registerPasskey", "CrootJS.PasskeyOptions"), ("loginPasskey", "CrootJS.PasskeyOptions & { autofill?: boolean }"))},
 }
 
 # Tipe hasil yang diketahui; selain ini `any`.
@@ -106,6 +143,10 @@ RETURNS = {
     ("qr.js", "qrSVG"): "string",
     ("qr.js", "renderQR"): "SVGSVGElement",
     ("table.js", "createTable"): "{ setRows(rows: Record<string, any>[]): Promise<void>; refresh(): Promise<void>; ready: Promise<void>; getState(): { page: number; pageSize: number; sort: { key: string; dir: \"asc\" | \"desc\" } | null; query: string; total: number }; remove(): void } | null",
+    ("combobox.js", "initCombobox"): "{ input: HTMLInputElement; open(): void; close(): void; refresh(): void; remove(): void } | null",
+    ("stream.js", "createEventParser"): "{ push(text: string): void }",
+    ("stream.js", "pickText"): "string",
+    ("passkey.js", "passkeySupport"): "Promise<{ supported: boolean; platform: boolean; autofill: boolean }>",
     ("tabs.js", "initTabs"): "{ select(index: number): void; remove(): void } | null",
     ("chart.js", "niceScale"): "{ min: number; max: number; step: number; ticks: number[] }",
     ("chart.js", "createChart"): "{ element: HTMLElement; update(changes: Record<string, any>): void; remove(): void } | null",
@@ -225,7 +266,7 @@ def main():
         "// Deklarasi tipe CrootJS untuk import dari jsDelivr. Dibangkitkan oleh tools/build-types.py dari",
         "// kode sumber - jangan diubah manual. Salin ke folder proyek (di samping jsconfig.json),",
         "// lalu VS Code memberi autocomplete untuk:",
-        f'//   import {{ createMap }} from "{CDN.replace("*", "<versi>")}map.min.js";',
+        f'//   import {{ createMap }} from "{CDN.replace("*", "<versi>")}min/map.js";',
         "",
         SHARED,
     ]

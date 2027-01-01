@@ -14,7 +14,12 @@ Hanya butuh Python 3 (tanpa paket tambahan). Yang diubah, di berkas .html, .js, 
 Hash diambil dari integrity.json rilis itu (sejak 0.0.42); untuk versi yang lebih lama berkasnya
 diunduh dan di-hash. Kalau ada yang gagal diunduh, tidak ada berkas yang ditulis. Import map yang
 tidak memuat modul yang diimpor modul lain di dalamnya (mis. storage.min.js untuk api.min.js)
-dilaporkan, karena modul itu akan dimuat tanpa dicek. CHANGELOG.md, llms-full.txt, dan
+dilaporkan, karena modul itu akan dimuat tanpa dicek.
+
+Hash untuk *.min.js dan *.min.css dicocokkan dulu dengan berkas yang benar-benar disajikan jsDelivr:
+jsDelivr kadang menggantinya selamanya dengan hasil minifier-nya sendiri, dan browser akan memblokir
+berkas seperti itu. Kalau itu terjadi, tidak ada yang ditulis; pakai min/<nama>.js (sejak 0.0.44),
+yang tidak pernah diganti. CHANGELOG.md, llms-full.txt, dan
 crootjs.d.ts tidak diubah.
 """
 import base64
@@ -32,7 +37,7 @@ EXTENSIONS = (".html", ".js", ".md", ".txt", ".json")
 SKIP_FILES = {"CHANGELOG.md", "llms-full.txt", "crootjs.d.ts"}
 SKIP_DIRS = {".git", "node_modules"}
 PIN = re.compile(r"(crootjs/lib|\.\.\./lib)@\d+\.\d+\.\d+")
-URL = r"https://cdn\.jsdelivr\.net/gh/crootjs/lib@(\d+\.\d+\.\d+)/([\w.-]+)"
+URL = r"https://cdn\.jsdelivr\.net/gh/crootjs/lib@(\d+\.\d+\.\d+)/((?:min/)?[\w.-]+)"
 TAG = re.compile(r"<(?:link|script)\b[^<>]*>")
 TAG_URL = re.compile(r"""(?:href|src)\s*=\s*["']""" + URL + r"""["']""")
 TAG_INTEGRITY = re.compile(r"""(integrity\s*=\s*)(["'])[^"']*\2""")
@@ -58,6 +63,7 @@ def download(url):
 class Hashes:
     def __init__(self):
         self.releases = {}
+        self.checked = set()
 
     def release(self, version):
         if version not in self.releases:
@@ -81,13 +87,27 @@ class Hashes:
             found += [dep + suffix for dep in DYNAMIC.get(name[:-len(suffix)], [])]
             release["imports"][name] = list(dict.fromkeys(found))
 
+    def check_served(self, version, name, expected):
+        if (version, name) in self.checked:
+            return
+        data = download(CDN.format(version=version, name=name))
+        if data is None or "sha384-" + base64.b64encode(hashlib.sha384(data).digest()).decode() != expected:
+            plain = re.sub(r"\.min(\.\w+)$", r"\1", name)
+            sys.exit(f"jsDelivr tidak menyajikan {name} lib@{version} yang asli, jadi browser akan memblokirnya "
+                     f"kalau diberi integrity.\nGanti alamatnya menjadi min/{plain} (tersedia sejak 0.0.44). "
+                     "Tidak ada berkas yang diubah.")
+        self.checked.add((version, name))
+
     def integrity(self, version, name):
         release = self.release(version)
         if name not in release["files"]:
             if not release.get("downloaded"):
-                hint = " .min.css buatan CrootJS (dengan hash) baru ada sejak 0.0.43." if name.endswith(".min.css") else ""
+                hint = " Folder min/ baru ada sejak 0.0.44." if name.startswith("min/") else ""
+                hint = " .min.css buatan CrootJS (dengan hash) baru ada sejak 0.0.43." if name.endswith(".min.css") else hint
                 sys.exit(f"{name} tidak ada di integrity.json lib@{version}.{hint}")
             self.fetch(version, name)
+        elif name.endswith((".min.js", ".min.css")):
+            self.check_served(version, name, release["files"][name])
         return release["files"][name]
 
     def imports(self, version, name):

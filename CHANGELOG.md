@@ -2,6 +2,22 @@
 
 All notable changes to CrootJS. Versions are git tags, served by jsDelivr as `https://cdn.jsdelivr.net/gh/crootjs/lib@<version>/<module>.js`; each is also a [GitHub release](https://github.com/crootjs/lib/releases).
 
+## [0.0.44](https://github.com/crootjs/lib/releases/tag/v0.0.44) - 2027-01-01
+
+**combobox.js, stream.js, passkey.js, horizontal bars, and minified files that stay ours**
+
+- **min/ (new): use this in production** - every release now contains `min/<module>.js` and `min/<name>.css`, e.g. `lib@0.0.44/min/api.js`. The old `.min.js` and `.min.css` names are still there, but jsDelivr sometimes answers for names ending in `.min` with a file it minified itself and keeps that file for the version (in 0.0.43: `storage.min.js` and `template.min.js`; 8 files in the last six releases). Such a file runs, but the browser rejects it when the page uses the hashes from `integrity.json`, and it imports `./storage.js` instead of `./storage.min.js`. Purging the jsDelivr cache does not bring ours back. Pages that use SRI should switch to `min/`; don't mix `min/` with `.min.js` or `.js` on one page.
+- **combobox.js (new)** - `initCombobox(id, options)` turns a `<select>` into a searchable list: single or multiple choice, `<optgroup>`, options from a server (`source`, debounced and aborted while typing), keyboard and screen reader support (ARIA 1.2 combobox), `form.js` validation. The `<select>` keeps the value, so forms work unchanged.
+- **stream.js (new)** - `streamText` shows an AI answer word by word (OpenAI, Anthropic, Gemini and Ollama formats, plain text by default, or a renderer such as `markdownToHTML`); `readStream` reads Server-Sent Events, JSON lines or text from any request, including POST with headers, which `EventSource` can't do.
+- **passkey.js (new)** - `registerPasskey`, `loginPasskey` (button or autofill) and `passkeySupport`: the browser side of WebAuthn, exchanging the standard JSON with a server library such as go-webauthn, SimpleWebAuthn or py_webauthn. Signatures must be verified on the server.
+- **chart.js** - `horizontal: true` for bar charts with long labels: labels wrap and are never cut, and the chart grows with its content (`height` is then a minimum). Works with `stacked` and negative values.
+- **Content-Security-Policy** - the CSS that modules insert as `<style>` is now also shipped as `min/<module>.css`. Loaded with `<link rel="stylesheet" id="crootjs-<module>-style">`, the module inserts nothing, so `style-src` needs no `'unsafe-inline'`. The docs also cover the SRI import map: a strict CSP blocks it silently unless its hash is listed.
+- **maptools.js** - `exportMapImage` no longer writes `style` attributes: under a strict CSP Firefox exported shapes in black.
+- **template.js** - three inline `style` attributes in `loginbutton` are now SVG attributes.
+- **tools/bump-pins.py** - knows `min/`, and stops without writing when a `.min.js` or `.min.css` file with `integrity` has been replaced by jsDelivr.
+- **tools/verify-cdn.py (new)** - compares every file jsDelivr serves for a version with `integrity.json`; the release workflow runs it before raising any pins.
+- **tests/** - 247 tests.
+
 ## [0.0.43](https://github.com/crootjs/lib/releases/tag/v0.0.43) - 2026-11-25
 
 **Our own .min.css files, with SRI hashes**
