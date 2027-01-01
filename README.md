@@ -9,7 +9,7 @@ Library CrootJS
 Import any module straight from jsDelivr's GitHub CDN — no `npm install`, no build step:
 
 ```js
-import { getJSON, postJSON } from "https://cdn.jsdelivr.net/gh/crootjs/lib@0.0.43/api.js";
+import { getJSON, postJSON } from "https://cdn.jsdelivr.net/gh/crootjs/lib@0.0.44/api.js";
 ```
 
 - **Pin an exact version tag** (`@0.0.5`) — check current tags at https://github.com/crootjs/lib/tags. Never use `@latest` in committed code; it can change under you without warning.
