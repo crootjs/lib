@@ -1,0 +1,1 @@
+{"version":3,"mappings":"AACA","sources":["router.css"],"sourcesContent":["\n.crootjs-router-status {\n    position: absolute;\n    width: 1px;\n    height: 1px;\n    margin: -1px;\n    padding: 0;\n    overflow: hidden;\n    clip: rect(0 0 0 0);\n    white-space: nowrap;\n    border: 0;\n}\n"],"names":[]}

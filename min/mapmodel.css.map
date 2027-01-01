@@ -1,0 +1,1 @@
+{"version":3,"mappings":"AACA,sEACA","sources":["mapmodel.css"],"sourcesContent":["\n.crootjs-map-model { position: absolute; left: 0; top: 0; pointer-events: none; }\n.crootjs-map-model .crootjs-3d { pointer-events: none; background: none; }\n"],"names":[]}
